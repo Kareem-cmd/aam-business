@@ -62,7 +62,7 @@
 
  const whatsapp=document.querySelector('#whatsapp-request');
  function requestText(){return 'طلب خدمات — عام الأعمال\n\n'+(summaryText()||'أخرى — طلب خدمة مخصص')+'\n\nالملاحظات: '+(note.value.trim().slice(0,1000)||'لا توجد')+'\n\nأرجو التواصل لتحديد النطاق والمتطلبات والتكلفة.'}
- function updateWhatsapp(){whatsapp.href='https://wa.me/966135129550?text='+encodeURIComponent(requestText());}
+ function updateWhatsapp(){whatsapp.href=(document.querySelector('.floating-whatsapp').href+'?text=')+encodeURIComponent(requestText());}
  note.addEventListener('input',()=>{note.setCustomValidity('');updateWhatsapp()});
  whatsapp.addEventListener('click',e=>{if(otherRequest&&!note.value.trim()){e.preventDefault();note.setCustomValidity('اكتب ملاحظتك حتى نعرف كيف نساعدك.');note.reportValidity();note.focus();return}updateWhatsapp();requestStatus.textContent='راجع الرسالة في واتساب واضغط إرسال. فتح واتساب لا يعني إرسال الطلب تلقائيًا.'});
  document.querySelector('#other-request').addEventListener('click',()=>{otherRequest=true;note.required=true;note.setCustomValidity('');document.querySelector('#request-summary').textContent=selected.size?'سنرفق ملاحظتك مع الخدمات المختارة.':'لم تجد خدمتك؟ صف احتياجك في الملاحظة أدناه.';document.querySelector('#back-selection').textContent=selected.size?'العودة للاختيارات':'العودة للخدمات';requestStatus.textContent='';requestDialog.showModal();updateWhatsapp();note.focus()});

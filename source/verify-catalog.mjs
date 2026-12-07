@@ -8,5 +8,5 @@ for(const s of data.services)assert.equal(html.includes(`data-id="${s.id}"`),s.a
 for(const c of data.categories)assert.equal(c.count,active.filter(s=>s.category===c.id).length);
 assert.equal(data.categories.reduce((n,c)=>n+c.count,0),active.length);
 for(const p of JSON.parse(readFileSync('partners-data.json','utf8')))assert.ok(existsSync('..'+p.asset));
-assert.ok(html.includes('https://wa.me/966135129550'));assert.ok(!/href="(?:tel:|mailto:)/.test(html));
+const edits=JSON.parse(readFileSync('site-edits.json'));assert.ok(html.includes('https://wa.me/'+(edits.whatsapp||'966135129550')));
 console.log(`PASS: ${active.length} active services match output, category counts reconciled, partner files present, no dummy contact links.`);

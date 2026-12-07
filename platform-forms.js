@@ -10,12 +10,12 @@
    number=number.replace(/^0+/,'');if(!/^\d{6,14}$/.test(number)||(code+number).length>15){f.phone.setCustomValidity('أدخل رقم جوال صحيحًا بدون مفتاح الدولة المكرر.');f.phone.reportValidity();return}
    const country=f.country.options[f.country.selectedIndex].text;
    text.textContent=`طلب خدمة — عام الأعمال\n\nالمنصة / الجهة: ${form.dataset.platform}\nنوع الخدمة: ${f.service.value}\nالاسم الكامل: ${name}\nرقم الجوال: +${code}${number}\nالدولة: ${country}\nالبريد الإلكتروني: ${f.email.value.trim()}\nالملاحظات: ${f.note.value.trim()||'لا توجد'}\n\nأرجو تأكيد المتطلبات والتكلفة قبل التنفيذ.`;
-   link.href='https://wa.me/966135129550?text='+encodeURIComponent(text.textContent);active=form;status.textContent='';dialog.showModal();
+   link.href=(document.querySelector('.floating-whatsapp').href+'?text=')+encodeURIComponent(text.textContent);active=form;status.textContent='';dialog.showModal();
   });
  });
  link.addEventListener('click',()=>{status.textContent='راجع الرسالة داخل واتساب واضغط إرسال. فتح واتساب وحده لا يرسل الطلب.'});
  dialog.addEventListener('close',()=>active?.querySelector('[type="submit"]').focus());
  document.querySelector('#platform-edit').addEventListener('click',()=>dialog.close());
- function clear(){document.querySelectorAll('.platform-form').forEach(f=>{f.reset();[...f.elements].forEach(e=>e.setCustomValidity?.(''))});text.textContent='';link.href='https://wa.me/966135129550';if(dialog.open)dialog.close();active=null;}
+ function clear(){document.querySelectorAll('.platform-form').forEach(f=>{f.reset();[...f.elements].forEach(e=>e.setCustomValidity?.(''))});text.textContent='';link.href=document.querySelector('.floating-whatsapp').href;if(dialog.open)dialog.close();active=null;}
  addEventListener('pagehide',clear);addEventListener('pageshow',e=>{if(e.persisted)clear()});
 })();
