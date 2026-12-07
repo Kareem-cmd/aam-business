@@ -1,4 +1,10 @@
-# تحديث الخدمات بأمان
+# دليل تعديل الموقع
+
+عدّل عنوان المقر في حقل headquartersAddress في contact-data.json. يستخدمه الموقع في الرئيسية وصفحة من نحن ونسخة الرحلة. الأرقام في business-stats.json، والشعارات في partners-data.json، والخدمات في services-data.json. نصوص الأقسام في build.mjs، وتنسيق الصفحات في style-v2.css وcatalog.css داخل مجلد الموقع المبني.
+
+في مستودع GitHub، ملفات المحتوى والبناء داخل source. بعد التعديل شغّل node build.mjs من ذلك المجلد، ثم فحوص verify-build.mjs وverify-catalog.mjs وverify-audit.mjs وverify-pdf.mjs باستخدام Node. راجع المعاينة ثم ارفع المصدر والصفحات الناتجة إلى main لنشرها.
+
+## تحديث الخدمات
 
 البيانات الأصلية: services-data.json. لا توجد لوحة إدارة عامة أو تعديل مباشر من المتصفح؛ تحديث المصدر ثم البناء والنشر هو المسار الحالي. ملفات Excel الأصلية وخريطة SERVICES-SOURCE-MAP.json محفوظة للرجوع إلى النسخة الأولى.
 
