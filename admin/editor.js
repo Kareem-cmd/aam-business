@@ -2,7 +2,7 @@ import {render} from './render.js';
 
 const repo = 'Kareem-cmd/aam-business';
 const api = 'https://api.github.com/repos/' + repo;
-const files = ['site-edits.json','contact-data.json','services-data.json','partners-data.json','business-stats.json','work-data.json','countries.json'];
+import {files, local, desktop, draft, describeChanges} from './desk.js';
 const byId = id => document.getElementById(id);
 const editor = byId('editor');
 const sections = [
@@ -20,7 +20,33 @@ const button=(label,parent,fn,kind='secondary')=>{const b=text('button',label,pa
 const status=v=>{byId('status').textContent=v};
 function modified(){return files.filter(f=>JSON.stringify(data[f])!==JSON.stringify(initial[f]))}
 function dirty(){return modified().length>0||uploads.size>0}
-function changed(){byId('review').disabled=!dirty();status(dirty()?'مسودة فيها تعديلات بانتظار المراجعة':'آخر نسخة محفوظة')}
+let baselineAssets, draftVersion = 0, savedVersion = 0;
+function changed(save = true) {
+ const pending = dirty();
+ byId('review').disabled = byId('discard').disabled = !pending;
+ status(pending ? 'تعديلات بانتظار المراجعة' : 'آخر نسخة محفوظة');
+ if (!local || !save) return;
+ const version = ++draftVersion;
+ const snapshot = pending ? {data:structuredClone(data), uploads:new Map(uploads), current} : undefined;
+ byId('saved').textContent = pending ? 'جارٍ حفظ المسودة…' : '';
+ draft(pending ? 'put' : 'delete', base, snapshot).then(() => {
+   if (draftVersion !== version) return;
+   savedVersion = version;
+   byId('saved').textContent = pending ? 'حُفظت المسودة على هذا الجهاز' : '';
+ }).catch(() => { byId('saved').textContent = 'تعذّر حفظ المسودة على الجهاز'; });
+}
+byId('discard').onclick = () => {
+ if (busy || !confirm('إلغاء كل التعديلات والصور المضافة والرجوع إلى النسخة المنشورة؟')) return;
+ data = structuredClone(initial);
+ uploads.clear();
+ assetNames = new Set(baselineAssets);
+ draw();
+ changed();
+};
+if (window.top !== window.self) throw Error('افتح لوحة الإدارة في نافذة مستقلة.');
+if (local) byId('public-site').href='https://kareem-cmd.github.io/aam-business/';
+byId('connection').textContent = local ? 'جارٍ المزامنة…' : 'نسخة الويب';
+
 async function request(path,method='GET',body){
  const headers={'Accept':'application/vnd.github+json'};
  if(body!==undefined)headers['Content-Type']='application/json';
@@ -41,15 +67,41 @@ function field(parent,label,value,set,kind='text',choices=[]){
 }
 function detail(parent,label){const d=document.createElement('details');parent.append(d);text('summary',label,d);return d}
 function lists(parent,items,addLabel,factory,describe,fields){
- const add=button(addLabel,parent,()=>{items.push(factory());draw();changed();const all=editor.querySelectorAll('details.record');all[all.length-1].open=true});
+ const add=button(addLabel,parent,()=>{
+   items.push(factory());draw();changed();
+   const card=editor.querySelector('details.record:last-of-type');
+   card.open=true;card.querySelector('input')?.select();card.scrollIntoView({block:'center'});
+ },'add');
+ add.classList.add('add');
  items.forEach((item,i)=>{const card=detail(parent,describe(item)||'عنصر جديد');card.className='record';fields(card,item);
+ const updateLabel = () => {
+   card.querySelector('summary').textContent=describe(item)||'عنصر جديد';
+   if (current==='services') {
+     card.querySelector('summary').dataset.state=item.active===false?'موقوفة':'ظاهرة';
+     card.dataset.category=item.category;
+     card.dataset.search=[item.title,item.provider,...item.details].join(' ').toLowerCase();
+   }
+ };
+ updateLabel();card.addEventListener('input',updateLabel);
  const actions=text('div','',card);actions.className='tools';
  for(const [delta,label] of [[-1,'تحريك لأعلى'],[1,'تحريك لأسفل']]){const dest=i+delta;const b=button(label,actions,()=>{[items[i],items[dest]]=[items[dest],items[i]];draw();changed()});b.disabled=dest<0||dest>=items.length}
  button('حذف',actions,()=>{if(confirm('حذف «'+describe(item)+'» من المسودة؟')){items.splice(i,1);draw();changed()}},'danger')});
 }
 function simple(parent,obj,key,label,kind='text'){return field(parent,label,obj[key],v=>obj[key]=v,kind)}
 function lines(parent,obj,key,label){field(parent,label,(obj[key]||[]).join('\n'),v=>obj[key]=v.split('\n').map(x=>x.trim()).filter(Boolean),'long')}
-function imageField(parent,obj,key,prefix=''){field(parent,'الصورة',obj[key]?.replace(prefix,''),v=>obj[key]=prefix+v,'text',[...assetNames].map(n=>[n,n]))}
+function imageField(parent,obj,key,prefix=''){
+ const thumb=document.createElement('img');
+ thumb.className='asset-list';thumb.alt='';thumb.loading='lazy';parent.append(thumb);
+ let objectUrl;
+ function show(name){
+   if(objectUrl)URL.revokeObjectURL(objectUrl);
+   objectUrl=uploads.has(name)?URL.createObjectURL(uploads.get(name)):null;
+   thumb.src=objectUrl||'../assets/'+name;
+   if(objectUrl)thumb.onload=()=>URL.revokeObjectURL(objectUrl);
+ }
+ const select=field(parent,'الصورة',obj[key]?.replace(prefix,''),v=>{obj[key]=prefix+v;show(v)},'text',[...assetNames].map(n=>[n,n]));
+ show(select.value);
+}
 function ensureValid(){
  for(const c of data['services-data.json'].categories){if(!c.highlights.every(t=>typeof t==='string'&&!/[<>]/.test(t)))throw Error('راجع عناوين التصنيفات')}
  for(const s of data['services-data.json'].services){if(!assetNames.has(s.image))throw Error('اختر صورة للخدمة '+s.title)}
@@ -60,11 +112,26 @@ function ensureValid(){
 }
 function services(){
  const catalog=data['services-data.json'];
- for(const c of catalog.categories){const d=detail(editor,'التصنيف · '+c.name);simple(d,c,'name','اسم التصنيف');simple(d,c,'description','النبذة','long');lines(d,c,'highlights','الخدمات البارزة، كل بند في سطر')}
+ const categories=detail(editor,'تعديل التصنيفات الثلاثة');
+ for(const c of catalog.categories){const d=detail(categories,'التصنيف · '+c.name);simple(d,c,'name','اسم التصنيف');simple(d,c,'description','النبذة','long');lines(d,c,'highlights','الخدمات البارزة، كل بند في سطر')}
+ const filters=text('div','',editor);filters.className='filters';
+ const query=field(filters,'بحث في الخدمات','',filter,'search');
+ query.placeholder='اسم الخدمة أو المنصة';
+ const group=field(filters,'التصنيف','',filter,'text',[['','كل التصنيفات'],...catalog.categories.map(c=>[c.id,c.name])]);
+ const total=text('output','',editor);
+ function filter(){
+   let count=0;
+   for(const record of editor.querySelectorAll('.record')){
+     record.hidden=!!((group.value && record.dataset.category!==group.value)||!record.dataset.search.includes(query.value.trim().toLowerCase()));
+     if(!record.hidden)count++;
+   }
+   total.textContent=count ? 'عرض '+count+' من '+catalog.services.length+' خدمة' : 'لا توجد خدمات مطابقة';
+ }
  lists(editor,catalog.services,'إضافة خدمة',()=>({id:'s-'+crypto.randomUUID(),title:'خدمة جديدة',description:'',provider:'',category:catalog.categories[0].id,type:'أساسية',details:[],image:'service-founding.webp',active:true}),s=>s.title,(d,s)=>{
  simple(d,s,'title','اسم الخدمة');field(d,'التصنيف',s.category,v=>s.category=v,'text',catalog.categories.map(c=>[c.id,c.name]));
  simple(d,s,'provider','الجهة أو المنصة');simple(d,s,'description','نبذة عن الخدمة','long');lines(d,s,'details','الخدمات الفرعية، كل خدمة في سطر');imageField(d,s,'image');field(d,'حالة العرض',s.active===false?'off':'on',v=>s.active=v==='on','text',[['on','ظاهرة للعملاء'],['off','موقوفة']]);
  });
+ filter();
 }
 function textFields(selector,pageName){
  const doc=new DOMParser().parseFromString(originalPages[pageName],'text/html');const found=new Set();
@@ -104,6 +171,7 @@ function media(){
  input.onchange=async()=>{const file=input.files[0];if(!file)return;
  try{if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>2*1024*1024)throw Error('اختر صورة صالحة حتى 2 ميغابايت');
  const bitmap=await createImageBitmap(file);bitmap.close();
+ if(uploads.size>=6)throw Error('انشر الصور الست أولًا ثم ارفع المزيد.');
  const name='upload-'+crypto.randomUUID()+'.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type]);
  uploads.set(name,file);assetNames.add(name);draw();changed();status('الصورة جاهزة للاختيار · '+name);
  }catch(e){status(e.message)}};
@@ -121,17 +189,25 @@ function preview(){
  for(const img of doc.images){const f=uploads.get(new URL(img.src).pathname.split('/').pop());if(f)img.src=URL.createObjectURL(f)}
  byId('preview').srcdoc=doc.documentElement.outerHTML;
 }
-byId('review').onclick=()=>{try{ensureValid();stagedPages=render(data,assetNames);byId('changes').textContent='راجع الصفحة قبل نشر التغييرات على الموقع العام.';byId('feedback').textContent='';preview();byId('review-dialog').showModal()}catch(e){status('راجع الحقول · '+e.message)}};
+byId('review').onclick=()=>{try{ensureValid();stagedPages=render(data,assetNames);byId('changes').textContent=describeChanges(initial,data,uploads.size);
+ byId('preview-page').value=['services','catalogPage'].includes(current)?'services.html':current==='aboutPage'?'about.html':'index.html';byId('feedback').textContent='';preview();byId('review-dialog').showModal()}catch(e){status('راجع الحقول · '+e.message)}};
 byId('preview-page').onchange=preview;
 byId('back').onclick=()=>byId('review-dialog').close();
 byId('cancel-login').onclick=()=>byId('login').close();
 byId('authenticate').onclick=async()=>{token=byId('token').value.trim();byId('token').value='';
- try{const info=await request('');if(!info.permissions?.push)throw Error('يلزم حساب لديه صلاحية كتابة للمستودع');byId('login').close();byId('feedback').textContent='تم الاتصال. اضغط نشر التعديلات لاعتماد النسخة.'}
+ try{const info=await request('');if(!info.permissions?.push)throw Error('يلزم حساب لديه صلاحية كتابة للمستودع');byId('login').close();byId('connection').textContent='متصل لهذه الجلسة';byId('feedback').textContent='تم الاتصال. اضغط نشر التعديلات لاعتماد النسخة.'}
  catch(e){token='';byId('login-status').textContent=e.message}};
 function base64(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)})}
 byId('publish').onclick=async()=>{
- if(!token){byId('login').showModal();return}if(busy)return;busy=true;byId('publish').disabled=true;byId('back').disabled=true;const feedback=byId('feedback');feedback.textContent='جارٍ نشر التعديلات…';
+ if(!local&&!token){byId('login').showModal();return}if(busy)return;busy=true;byId('publish').disabled=true;byId('back').disabled=true;const feedback=byId('feedback');feedback.textContent='جارٍ نشر التعديلات…';
  try{
+ const previousBase=base;
+ if(local){
+   const images={};
+   for(const [name,file] of uploads)images[name]=await base64(file);
+   const result=await desktop('publish',{base,changes:Object.fromEntries(modified().map(f=>[f,data[f]])),images});
+   base=result.revision;
+ } else {
  const head=await request('/git/ref/heads/main');if(head.object.sha!==base)throw Error('تغيّر الموقع منذ فتح اللوحة. أعد فتحها لتحرير أحدث نسخة.');
  const commit=await request('/git/commits/'+base);const tree=[];
  for(const file of modified())tree.push({path:'source/'+file,mode:'100644',type:'blob',content:JSON.stringify(data[file],null,2)+'\n'});
@@ -139,15 +215,40 @@ byId('publish').onclick=async()=>{
  for(const [name,file] of uploads){const blob=await request('/git/blobs','POST',{content:await base64(file),encoding:'base64'});tree.push({path:'assets/'+name,mode:'100644',type:'blob',sha:blob.sha})}
  if(uploads.size)tree.push({path:'admin/assets.json',mode:'100644',type:'blob',content:JSON.stringify([...assetNames])});
  const t=await request('/git/trees','POST',{base_tree:commit.tree.sha,tree});const next=await request('/git/commits','POST',{message:'Update website content from Arabic admin',tree:t.sha,parents:[base]});
- await request('/git/refs/heads/main','PATCH',{sha:next.sha,force:false});base=next.sha;initial=structuredClone(data);uploads.clear();originalPages=render({...data,'site-edits.json':{text:{},images:{}}},assetNames);changed();byId('review-dialog').close();status('تم حفظ النسخة في GitHub وبدأ نشر الموقع.');
- }catch(e){feedback.textContent=e.message}finally{busy=false;byId('publish').disabled=false;byId('back').disabled=false}
+ await request('/git/refs/heads/main','PATCH',{sha:next.sha,force:false});base=next.sha;
+ }
+ if(local)draft('delete',previousBase).catch(()=>{});
+ baselineAssets=new Set(assetNames);
+ byId('saved').textContent='';
+ initial=structuredClone(data);uploads.clear();originalPages=render({...data,'site-edits.json':{text:{},images:{}}},assetNames);changed(false);byId('review-dialog').close();status('تم حفظ النسخة في GitHub وبدأ نشر الموقع.');
+  }catch(e){feedback.textContent=e.message}finally{busy=false;byId('publish').disabled=false;byId('back').disabled=false}
 };
-window.addEventListener('beforeunload',e=>{if(data&&dirty()){e.preventDefault();e.returnValue=''}});
+byId('review-dialog').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+window.addEventListener('beforeunload',e=>{if(busy||(data&&dirty()&&(!local||savedVersion!==draftVersion))){e.preventDefault();e.returnValue=''}});
 (async()=>{try{
+ if(local){
+   const state=await desktop('load');
+   base=state.revision;
+   data=state.data;
+   assetNames=new Set(state.assets);
+   byId('connection').textContent='متصل من هذا الجهاز';
+ } else {
  base=(await request('/git/ref/heads/main')).object.sha;
  const pairs=await Promise.all(files.map(async f=>[f,await json(rawUrl(base,'source/'+f))]));data=Object.fromEntries(pairs);
- initial=structuredClone(data);assetNames=new Set(await json(rawUrl(base,'admin/assets.json')));
+ assetNames=new Set(await json(rawUrl(base,'admin/assets.json')));
+ }
+ initial=structuredClone(data);
+ baselineAssets=new Set(assetNames);
+ if(local){
+   const saved=await draft('get',base).catch(()=>null);
+   if(saved){
+     data=saved.data;
+     current=saved.current;
+     for(const [name,file] of saved.uploads){uploads.set(name,file);assetNames.add(name)}
+     byId('saved').textContent='استعدنا مسودتك على هذا الجهاز';
+   }
+ }
  originalPages=render({...data,'site-edits.json':{text:{},images:{}}},assetNames);
- for(const [id,label] of sections){const b=button(label,byId('sections'),()=>{current=id;draw()});b.dataset.section=id}
- draw();changed();
- }catch(e){status('تعذر تحميل الإدارة · '+e.message);button('إعادة المحاولة',editor,()=>location.reload())}})();
+ for(const [id,label] of sections){const b=button(label,byId('sections'),()=>{current=id;draw();window.scrollTo(0,0)});b.dataset.section=id}
+ draw();changed(false);
+ }catch(e){byId('connection').textContent='غير متصل';status('تعذر تحميل الإدارة · '+e.message);button('إعادة المحاولة',editor,()=>location.reload())}})();

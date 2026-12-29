@@ -3,6 +3,15 @@
  const text=document.querySelector('#platform-request-text'),link=document.querySelector('#platform-whatsapp'),status=document.querySelector('#platform-request-status');let active=null;
  const digit=s=>s.replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.includes(c)?'٠١٢٣٤٥٦٧٨٩'.indexOf(c):'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)));
  document.querySelectorAll('.platform-form').forEach(form=>{
+  const country = form.elements.country;
+  const loadOptions = () => {
+    if (country.options.length > 1) return;
+    country.replaceChildren(document.querySelector('#country-options').content.cloneNode(true));
+  };
+  const disclosure = form.closest('.single-request');
+  if (disclosure.open) loadOptions();
+  disclosure.addEventListener('toggle', () => { if (disclosure.open) loadOptions(); });
+  country.addEventListener('focus', loadOptions, {once:true});
   form.addEventListener('input',e=>e.target.setCustomValidity?.(''));
   form.addEventListener('submit',e=>{e.preventDefault();const f=form.elements;const name=f.fullName.value.trim();if(name.length<2){f.fullName.setCustomValidity('اكتب الاسم الكامل.');f.fullName.reportValidity();return}
    const [region,code]=f.country.value.split('|');let number=digit(f.phone.value).replace(/[\s()-]/g,'');
