@@ -8,8 +8,9 @@ main {margin-top:22px;gap:28px}
 aside {max-height:calc(100dvh - 112px);overflow:auto;scrollbar-width:thin}
 aside h2 {color:#496179;font-size:14px;margin:10px 18px}
 nav button {padding:8px 16px;font-size:15px}
-nav button:hover {background:#e6edf4}
-nav button[aria-current=true] {box-shadow:inset -3px 0 #168a71}
+nav button.secondary {background:transparent}
+nav button.secondary:hover {background:#e6edf4}
+nav button.secondary[aria-current=true] {background:#d9ece5;box-shadow:inset -3px 0 #168a71}
 .titlebar,.filters {display:flex;align-items:center;justify-content:space-between;gap:16px}
 h1 {margin:0;font-size:clamp(22px,2.3vw,30px)}
 .titlebar {margin-bottom:20px}

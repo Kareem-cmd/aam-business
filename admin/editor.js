@@ -14,6 +14,9 @@ const sections = [
 ];
 let data, initial, base, token='', current='hero', assetNames, originalPages, stagedPages, busy=false;
 const uploads=new Map();
+const previewUrls=[];
+function clearPreview(){for(const url of previewUrls)URL.revokeObjectURL(url);previewUrls.length=0;}
+byId('review-dialog').addEventListener('close',clearPreview);
 const rawUrl=(revision,path)=>'https://raw.githubusercontent.com/'+repo+'/'+revision+'/'+path;
 const text=(tag,value,parent)=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el};
 const button=(label,parent,fn,kind='secondary')=>{const b=text('button',label,parent);b.type='button';b.className=kind;b.onclick=fn;return b};
@@ -72,7 +75,7 @@ function lists(parent,items,addLabel,factory,describe,fields){
    const card=editor.querySelector('details.record:last-of-type');
    card.open=true;card.querySelector('input')?.select();card.scrollIntoView({block:'center'});
  },'add');
- add.classList.add('add');
+ add.setAttribute('aria-label',addLabel);
  items.forEach((item,i)=>{const card=detail(parent,describe(item)||'عنصر جديد');card.className='record';fields(card,item);
  const updateLabel = () => {
    card.querySelector('summary').textContent=describe(item)||'عنصر جديد';
@@ -149,6 +152,7 @@ function draw(){
  const section=sections.find(s=>s[0]===current);
  editor.replaceChildren();byId('heading').textContent=section[1];
  for(const nav of byId('sections').children)nav.setAttribute('aria-current',nav.dataset.section===current);
+ if(matchMedia('(max-width:740px)').matches)byId('sections').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest',inline:'center'});
  if(current==='services')services();
  if(current==='stats'){const stats=data['business-stats.json'];for(const [k,l] of [['clientsServed','الشركات والمستثمرون'],['premiumResidenciesIssued','الإقامات المميزة'],['platforms','الجهات والمنصات']])field(editor,l,stats[k],v=>stats[k]=v===''?null:Number(v),'number')}
  if(current==='contact'){simple(editor,data['contact-data.json'],'headquartersAddress','عنوان المقر');simple(editor,data['site-edits.json'],'whatsapp','رقم واتساب الدولي');simple(editor,data['site-edits.json'],'email','البريد الإلكتروني للتواصل (اختياري)')}
@@ -170,7 +174,8 @@ function media(){
  const input=field(editor,'رفع صورة JPG أو PNG أو WebP (حتى 2 ميغابايت)','',()=>{},'file');input.accept='image/png,image/jpeg,image/webp';
  input.onchange=async()=>{const file=input.files[0];if(!file)return;
  try{if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>2*1024*1024)throw Error('اختر صورة صالحة حتى 2 ميغابايت');
- const bitmap=await createImageBitmap(file);bitmap.close();
+ const bitmap=await createImageBitmap(file);const pixels=bitmap.width*bitmap.height;bitmap.close();
+ if(pixels>24000000)throw Error('اختر صورة لا تتجاوز 24 مليون بكسل.');
  if(uploads.size>=6)throw Error('انشر الصور الست أولًا ثم ارفع المزيد.');
  const name='upload-'+crypto.randomUUID()+'.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type]);
  uploads.set(name,file);assetNames.add(name);draw();changed();status('الصورة جاهزة للاختيار · '+name);
@@ -181,12 +186,15 @@ function media(){
  for(const [name,label] of displayed){const d=detail(editor,label);const img=document.createElement('img');img.src='../assets/'+name;img.className='asset-list';img.alt=label;d.append(img);field(d,'استبدال الصورة',images[name]??name,v=>{if(v===name)delete images[name];else images[name]=v},'text',[...assetNames].map(n=>[n,n]))}
 }
 function preview(){
+ clearPreview();
  const doc=new DOMParser().parseFromString(stagedPages[byId('preview-page').value],'text/html');
  doc.querySelectorAll('script,iframe,meta[http-equiv],link[rel=preload]').forEach(n=>n.remove());
  for(const el of doc.querySelectorAll('[src],[href]'))for(const attr of ['src','href']){
  const path=el.getAttribute(attr);if(path?.startsWith('./'))el.setAttribute(attr,new URL('../'+path.slice(2),location.href).href)}
+ for(const link of doc.querySelectorAll('a')) link.removeAttribute('href');
+ doc.querySelectorAll('[loading="lazy"]').forEach(img=>img.loading='eager');
  const rule=doc.createElement('meta');rule.httpEquiv='Content-Security-Policy';rule.content="default-src 'none'; img-src "+location.origin+" blob:; style-src "+location.origin+" 'unsafe-inline'; font-src "+location.origin+"; form-action 'none'";doc.head.prepend(rule);
- for(const img of doc.images){const f=uploads.get(new URL(img.src).pathname.split('/').pop());if(f)img.src=URL.createObjectURL(f)}
+ for(const img of doc.images){const f=uploads.get(new URL(img.src).pathname.split('/').pop());if(f){const url=URL.createObjectURL(f);previewUrls.push(url);img.src=url}}
  byId('preview').srcdoc=doc.documentElement.outerHTML;
 }
 byId('review').onclick=()=>{try{ensureValid();stagedPages=render(data,assetNames);byId('changes').textContent=describeChanges(initial,data,uploads.size);
